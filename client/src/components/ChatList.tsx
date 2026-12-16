@@ -1,11 +1,11 @@
-import { CheckCheck, LogOut, MessageSquarePlus, Search } from 'lucide-react';
+import { Ban, CheckCheck, LogOut, MessageSquarePlus, Search } from 'lucide-react';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '~/context/AuthContext';
 import { fileUrl } from '~/lib/api';
 import type { ChatSummary } from '~/types';
 import { formatListTime } from '~/utils/format';
-import { previewOf } from '~/utils/messages';
+import { DELETED_TEXT, previewOf } from '~/utils/messages';
 
 type Filter = 'all' | 'unread';
 
@@ -18,6 +18,14 @@ interface ChatListProps {
 }
 
 const TypingText = () => <span className='font-medium text-green-600'>typing…</span>;
+
+const DeletedText = () => (
+	<span className='flex min-w-0 items-center gap-1 italic'>
+		<Ban size={14} className='shrink-0' />
+		{/* pr: room for the last italic letter, which leans out of its box */}
+		<span className='truncate pr-0.5'>{DELETED_TEXT}</span>
+	</span>
+);
 
 const UnreadBadge = ({ count }: { count?: number }) =>
 	count ? (
@@ -157,8 +165,12 @@ const ChatList = ({ chats, loading, typing = {}, onNewChat }: ChatListProps) => 
 											<TypingText />
 										) : (
 											<>
-												{mine && last && <CheckCheck size={16} className={`shrink-0 ${last.status === 'read' ? 'text-purple-500' : 'text-gray-400'}`} />}
-												<span className={`truncate ${unread ? 'font-medium text-gray-800' : ''}`}>{last ? previewOf(last.content, last.hasAttachments) : 'No messages yet'}</span>
+												{mine && last && !last.deleted && <CheckCheck size={16} className={`shrink-0 ${last.status === 'read' ? 'text-purple-500' : 'text-gray-400'}`} />}
+												{last?.deleted ? (
+													<DeletedText />
+												) : (
+													<span className={`truncate ${unread ? 'font-medium text-gray-800' : ''}`}>{last ? previewOf(last.content, last.hasAttachments) : 'No messages yet'}</span>
+												)}
 											</>
 										)
 									}
