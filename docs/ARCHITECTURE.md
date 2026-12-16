@@ -22,7 +22,7 @@
 | --- | --- |
 | User | name, email, passwordHash, avatarUrl, about, lastSeenAt |
 | Chat | participants[2], pairKey (unique "idA:idB", so a pair has one chat), lastActivityAt |
-| Message | chat, sender, content (max 4000), attachments[], type (`text`), status (`sent` / `delivered` / `read`) |
+| Message | chat, sender, content (max 4000), attachments[], type (`text`), status (`sent` / `delivered` / `read`), deletedAt, hiddenFor[] |
 
 ## Sending a message
 
@@ -46,6 +46,19 @@ sender app                              server                                  
 - **Status only moves forward** (`sent < delivered < read`). On the server `advanceStatus` filters on this; on the client `mergeMessages` does.
 - If the receiver was offline, their messages become `delivered` when they connect.
 
+## Deleting a message
+
+| | Delete for me | Delete for everyone |
+| --- | --- | --- |
+| Who | either person in the chat | the sender only (others get 403, strangers 404) |
+| When | any time | within **60 minutes** of sending (`DELETE_FOR_EVERYONE_MS`), long enough to fix a mistake, short enough that the other person can rely on what they already read |
+| Stored | my id is added to `hiddenFor` | `deletedAt` is set, `content` and `attachments` are emptied and the files are removed from `/uploads` |
+| Seen | gone from my messages and my chat-list preview (it falls back to the message before) | "This message was deleted" in the chat and in the chat-list preview, for both people |
+| Live event | `messageHidden` to my own apps only (the other person is not told) | `messageDeleted` to both people's apps |
+
+Deleting twice is safe: only the request that actually deletes the message removes files and sends `messageDeleted`.
+`hiddenFor` never leaves the server. Messages are deleted over REST, not the socket, so the reason for a refusal comes back as an HTTP status.
+
 ## Socket events
 
 Client → server
@@ -65,6 +78,8 @@ Server → client
 | `newMessageReceived` | message DTO | the receiver's apps |
 | `messages_status` | `{ chatId, messageIds, status }` | the sender's apps |
 | `typing` / `stopTyping` | `{ chatId, senderId }` | the other person |
+| `messageDeleted` | message DTO with `deletedAt` set, empty `content` and `attachments` | both people's apps |
+| `messageHidden` | `{ chatId, messageId }` | my own apps (I deleted it "for me") |
 | `isOnline` | `{ userId, online }` | people who share a chat with that user |
 | `onlineUsers` | `[userId]` | the socket that just connected |
 
@@ -80,6 +95,7 @@ Server → client
 | `GET /messages/:chatId?limit&before` | a page of messages, oldest first. `before` = id of the oldest you have. Returns `hasMore` |
 | `PUT /messages/read/:chatId` | mark everything from the other person as read |
 | `POST /messages/attachments` | multipart: `chatId`, `id?`, `content?`, `files[]` |
+| `DELETE /messages/:messageId?for=me\|everyone` | delete a message (see "Deleting a message"). `everyone` answers with the emptied message |
 
 All routes except register/login need `Authorization: Bearer <token>`. Sockets send the token in `auth.token`.
 
