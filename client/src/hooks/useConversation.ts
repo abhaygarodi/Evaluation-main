@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, errorMessage } from '~/lib/api';
 import { useAuth } from '~/context/AuthContext';
 import { useSocket, useSocketEvent } from '~/context/SocketContext';
-import type { Message, MessageStatus } from '~/types';
+import type { DeleteScope, Message, MessageStatus } from '~/types';
 import { makeMessageId, mergeMessages } from '~/utils/messages';
 import { toast } from 'sonner';
 
@@ -99,6 +99,16 @@ export const useConversation = (chatId: string) => {
 		setMessages((prev) => mergeMessages(prev, prev.filter((m) => e.messageIds.includes(m._id)).map((m) => ({ ...m, status: e.status }))));
 	});
 
+	// deleted for everyone (by me in another app, or by the partner): the bubble becomes "This message was deleted"
+	useSocketEvent<Message>('messageDeleted', (msg) => {
+		if (msg.chat === chatId) setMessages((prev) => mergeMessages(prev, [msg]));
+	});
+
+	// I deleted it "for me" in another app
+	useSocketEvent<{ chatId: string; messageId: string }>('messageHidden', (e) => {
+		if (e.chatId === chatId) setMessages((prev) => prev.filter((m) => m._id !== e.messageId));
+	});
+
 	useSocketEvent<{ chatId: string; senderId: string }>('typing', (e) => {
 		if (e.chatId !== chatId || e.senderId === me) return;
 		setPartnerTyping(true);
@@ -174,6 +184,18 @@ export const useConversation = (chatId: string) => {
 		[setStatus, emitText]
 	);
 
+	/** Resolves true once the server has deleted it; on failure it says why in a toast */
+	const deleteMessage = useCallback(async (id: string, scope: DeleteScope) => {
+		try {
+			const { data } = await api.delete(`/messages/${id}`, { params: { for: scope } });
+			setMessages((prev) => (scope === 'me' ? prev.filter((m) => m._id !== id) : mergeMessages(prev, [data.message])));
+			return true;
+		} catch (err) {
+			toast.error(errorMessage(err, 'Could not delete the message'));
+			return false;
+		}
+	}, []);
+
 	// "typing…" for the partner: sent at most every 2.5 s while I type, and "stopTyping" 2 s after the last key
 	const lastTypingSent = useRef(0);
 	const stopTimer = useRef<ReturnType<typeof setTimeout>>();
@@ -191,5 +213,5 @@ export const useConversation = (chatId: string) => {
 	}, [socket, chatId]);
 	useEffect(() => () => clearTimeout(stopTimer.current), [chatId]);
 
-	return { messages, uploads, loading, error, partnerTyping, send, sendFiles, retry, notifyTyping };
+	return { messages, uploads, loading, error, partnerTyping, send, sendFiles, retry, deleteMessage, notifyTyping };
 };

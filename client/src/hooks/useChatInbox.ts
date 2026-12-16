@@ -79,6 +79,21 @@ export const useChatInbox = (openChatId?: string) => {
 		)
 	);
 
+	// deleted for everyone: if it is the chat's preview, the preview says so
+	useSocketEvent<Message>('messageDeleted', (msg) =>
+		update((chats) =>
+			chats.map((c) =>
+				c._id === msg.chat && c.lastMessage?._id === msg._id ? { ...c, lastMessage: { ...c.lastMessage, content: '', hasAttachments: false, deleted: true } } : c
+			)
+		)
+	);
+
+	// I deleted the preview "for me": only the server knows which message comes before it
+	useSocketEvent<{ chatId: string; messageId: string }>('messageHidden', ({ chatId, messageId }) => {
+		const chat = queryClient.getQueryData<ChatSummary[]>(INBOX_KEY)?.find((c) => c._id === chatId);
+		if (chat?.lastMessage?._id === messageId) queryClient.invalidateQueries({ queryKey: INBOX_KEY });
+	});
+
 	// the chat on screen has no unread messages
 	useEffect(() => {
 		if (openChatId) clearUnread(openChatId);

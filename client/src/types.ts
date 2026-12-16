@@ -27,7 +27,12 @@ export interface Message {
 	type?: 'text';
 	status: MessageStatus;
 	createdAt: string;
+	/** set when the sender deleted it for everyone: content and attachments are then empty */
+	deletedAt?: string | null;
 }
+
+/** "me": only I stop seeing it. "everyone": the sender takes it back for both people */
+export type DeleteScope = 'me' | 'everyone';
 
 export interface Partner extends User {
 	online?: boolean;
@@ -40,6 +45,7 @@ export interface LastMessage {
 	senderId: string;
 	status: MessageStatus;
 	createdAt: string;
+	deleted?: boolean;
 }
 
 export interface ChatSummary {

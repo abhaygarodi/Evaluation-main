@@ -33,3 +33,14 @@ export const makeMessageId = () => {
 };
 
 export const previewOf = (content?: string, hasAttachments?: boolean) => content || (hasAttachments ? '📎 Attachment' : '');
+
+export const DELETED_TEXT = 'This message was deleted';
+
+/** Same limit as the server's DELETE_FOR_EVERYONE_MS: it only hides the option, the server has the final say */
+const DELETE_FOR_EVERYONE_MS = 60 * 60 * 1000;
+
+export const canDeleteForEveryone = (m: Message, me: string) =>
+	m.sender === me && !m.deletedAt && Date.now() - new Date(m.createdAt).getTime() < DELETE_FOR_EVERYONE_MS;
+
+/** Only messages the server has saved can be deleted (not the ones still sending, or failed) */
+export const isSaved = (m: Message) => m.status !== 'sending' && m.status !== 'failed';
