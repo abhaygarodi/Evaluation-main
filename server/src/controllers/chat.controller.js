@@ -50,9 +50,11 @@ const listChats = asyncHandler(async (req, res) => {
 	if (!chats.length) return res.json({ success: true, chats: [] });
 
 	const chatIds = chats.map((c) => c._id);
+	// messages I deleted "for me" count for nothing here: the preview falls back to the one before
+	const visible = { chat: { $in: chatIds }, hiddenFor: { $ne: me } };
 	const [latest, unread] = await Promise.all([
 		Message.aggregate([
-			{ $match: { chat: { $in: chatIds } } },
+			{ $match: visible },
 			{ $sort: { createdAt: -1 } },
 			{
 				$group: {
@@ -63,11 +65,12 @@ const listChats = asyncHandler(async (req, res) => {
 				senderId: { $first: '$sender' },
 					status: { $first: '$status' },
 					createdAt: { $first: '$createdAt' },
+					deletedAt: { $first: '$deletedAt' },
 				},
 			},
 		]),
 		Message.aggregate([
-			{ $match: { chat: { $in: chatIds }, sender: { $ne: me }, status: { $ne: 'read' } } },
+			{ $match: { ...visible, sender: { $ne: me }, status: { $ne: 'read' } } },
 			{ $group: { _id: '$chat', count: { $sum: 1 } } },
 		]),
 	]);
@@ -80,7 +83,15 @@ const listChats = asyncHandler(async (req, res) => {
 			const last = latestBy.get(String(chat._id));
 			return withPartner(chat, me, {
 				lastMessage: last
-					? { _id: String(last.messageId), content: last.content, hasAttachments: last.hasAttachments, senderId: String(last.senderId), status: last.status, createdAt: last.createdAt }
+					? {
+							_id: String(last.messageId),
+							content: last.content,
+							hasAttachments: last.hasAttachments,
+							senderId: String(last.senderId),
+							status: last.status,
+							createdAt: last.createdAt,
+							deleted: !!last.deletedAt,
+						}
 					: null,
 				unreadCount: unreadBy.get(String(chat._id)) || 0,
 			});
