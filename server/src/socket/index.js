@@ -23,6 +23,7 @@ const partnerIdsOf = async (userId) => {
  * Socket events (server -> client)
  *   messageSent, newMessageReceived           a message (to the sender's apps / the receiver's apps)
  *   messages_status { chatId, messageIds, status }   ticks changed (to the sender's apps)
+ *   messageDeleted (emptied message) / messageHidden { chatId, messageId }   sent by DELETE /api/messages/:id
  *   typing / stopTyping { chatId, senderId }
  *   isOnline { userId, online }, onlineUsers [ids]
  */

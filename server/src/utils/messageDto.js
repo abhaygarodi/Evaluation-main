@@ -10,6 +10,7 @@ const toMessageDto = (m) => {
 		type: o.type || 'text',
 		status: o.status,
 		createdAt: o.createdAt,
+		deletedAt: o.deletedAt || null,
 	};
 };
 

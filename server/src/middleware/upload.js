@@ -1,3 +1,4 @@
+const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const multer = require('multer');
@@ -34,4 +35,16 @@ const attachmentUpload = multer({
 	fileFilter: (_req, file, cb) => (KIND_BY_MIME(file.mimetype) ? cb(null, true) : cb(new HttpError(400, `"${file.originalname}": this type of file can't be sent`))),
 }).array('files', MAX_FILES);
 
-module.exports = { attachmentUpload, kindOfMime: (m) => KIND_BY_MIME(m) || 'file', UPLOAD_DIR };
+// Deletes the files of attachments from disk. Only the file name is used, so a stored url can never point outside UPLOAD_DIR
+const removeUploads = (attachments = []) =>
+	Promise.all(
+		attachments
+			.filter((a) => a.url?.startsWith('/uploads/'))
+			.map((a) =>
+				fs.promises.unlink(path.join(UPLOAD_DIR, path.basename(a.url))).catch((err) => {
+					if (err.code !== 'ENOENT') console.error('[upload] could not remove', a.url, err.message);
+				})
+			)
+	);
+
+module.exports = { attachmentUpload, removeUploads, kindOfMime: (m) => KIND_BY_MIME(m) || 'file', UPLOAD_DIR };

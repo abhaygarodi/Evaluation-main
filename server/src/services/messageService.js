@@ -4,6 +4,7 @@ const Message = require('../models/message.model');
 const { toMessageDto } = require('../utils/messageDto');
 const { emitToUser, isOnline } = require('../socket/realtime');
 const { otherParticipant } = require('../utils/chatAccess');
+const { removeUploads } = require('../middleware/upload');
 
 const STATUS_RANK = { sent: 0, delivered: 1, read: 2 };
 
@@ -57,4 +58,34 @@ const advanceStatus = async ({ chatId, receiverId, messageIds, status }) => {
 	return rows.map((r) => String(r._id));
 };
 
-module.exports = { createMessage, advanceStatus, isOnline };
+/** How long after sending the sender may still "delete for everyone" (see docs/ARCHITECTURE.md) */
+const DELETE_FOR_EVERYONE_MS = 60 * 60 * 1000;
+
+/**
+ * "Delete for everyone": wipes the text and the files (also from disk) and tells both people's apps with `messageDeleted`.
+ * The caller has checked that it is the sender and still in time. Only the request that actually deletes it removes
+ * files and emits, so a double click or two tabs do nothing twice.
+ */
+const deleteForEveryone = async ({ message, chat }) => {
+	const deleted = await Message.findOneAndUpdate(
+		{ _id: message._id, deletedAt: null },
+		{ $set: { deletedAt: new Date(), content: '', attachments: [] } },
+		{ new: true }
+	);
+	if (!deleted) return toMessageDto(await Message.findById(message._id));
+
+	await removeUploads(message.attachments);
+	const dto = toMessageDto(deleted);
+	const senderId = deleted.sender;
+	emitToUser(senderId, 'messageDeleted', dto);
+	emitToUser(otherParticipant(chat, senderId), 'messageDeleted', dto);
+	return dto;
+};
+
+/** "Delete for me": the message stays for the other person. My other open apps hide it too (`messageHidden`) */
+const hideForUser = async ({ message, userId }) => {
+	await Message.updateOne({ _id: message._id }, { $addToSet: { hiddenFor: userId } });
+	emitToUser(userId, 'messageHidden', { chatId: String(message.chat), messageId: String(message._id) });
+};
+
+module.exports = { createMessage, advanceStatus, deleteForEveryone, hideForUser, DELETE_FOR_EVERYONE_MS, isOnline };

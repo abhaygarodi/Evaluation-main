@@ -1,10 +1,10 @@
 const Message = require('../models/message.model');
 const asyncHandler = require('../utils/asyncHandler');
 const HttpError = require('../utils/httpError');
-const { requireChatFor } = require('../utils/chatAccess');
+const { requireChatFor, requireMessageFor } = require('../utils/chatAccess');
 const { toMessageDto } = require('../utils/messageDto');
 const { kindOfMime } = require('../middleware/upload');
-const { createMessage, advanceStatus } = require('../services/messageService');
+const { createMessage, advanceStatus, deleteForEveryone, hideForUser, DELETE_FOR_EVERYONE_MS } = require('../services/messageService');
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
@@ -16,7 +16,8 @@ const listMessages = asyncHandler(async (req, res) => {
 	const chat = await requireChatFor(req.params.chatId, req.user._id);
 	const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || DEFAULT_LIMIT, 1), MAX_LIMIT);
 
-	const filter = { chat: chat._id };
+	// messages I deleted "for me" are gone for me
+	const filter = { chat: chat._id, hiddenFor: { $ne: req.user._id } };
 	if (req.query.before) {
 		const cursor = await Message.findOne({ _id: req.query.before, chat: chat._id }, { createdAt: 1 }).lean();
 		if (!cursor) throw new HttpError(400, 'Unknown "before" message');
@@ -57,4 +58,23 @@ const sendAttachments = asyncHandler(async (req, res) => {
 	res.status(201).json({ success: true, message: dto });
 });
 
-module.exports = { listMessages, markChatRead, sendAttachments };
+// DELETE /api/messages/:messageId?for=me|everyone
+//   me:       anyone in the chat; only I stop seeing it
+//   everyone: the sender only, within DELETE_FOR_EVERYONE_MS of sending; both people see "This message was deleted"
+const deleteMessage = asyncHandler(async (req, res) => {
+	const scope = req.query.for;
+	if (scope !== 'me' && scope !== 'everyone') throw new HttpError(400, 'Choose who to delete it for: ?for=me or ?for=everyone');
+	const { message, chat } = await requireMessageFor(req.params.messageId, req.user._id);
+
+	if (scope === 'me') {
+		await hideForUser({ message, userId: req.user._id });
+		return res.json({ success: true });
+	}
+	if (String(message.sender) !== String(req.user._id)) throw new HttpError(403, 'Only the sender can delete a message for everyone');
+	if (!message.deletedAt && Date.now() - message.createdAt.getTime() > DELETE_FOR_EVERYONE_MS) {
+		throw new HttpError(403, `Messages can be deleted for everyone only within ${DELETE_FOR_EVERYONE_MS / 60000} minutes of sending`);
+	}
+	res.json({ success: true, message: await deleteForEveryone({ message, chat }) });
+});
+
+module.exports = { listMessages, markChatRead, sendAttachments, deleteMessage };
