@@ -1,0 +1,36 @@
+# Render Blueprint (render.com > New > Blueprint): the API (Express + Socket.IO) and the web app, both on the free plan.
+# Render asks for the values marked `sync: false` when the Blueprint is created:
+#   MONGO_URI      a MongoDB connection string, e.g. a free MongoDB Atlas cluster (allow access from anywhere)
+#   CLIENT_ORIGIN  the web app's URL,  e.g. https://vedaz-chat-web.onrender.com
+#   VITE_API_URL   the API's URL,      e.g. https://vedaz-chat-api.onrender.com
+# Uploaded files live on the API's disk, which the free plan resets on every deploy or restart.
+services:
+  - type: web
+    name: vedaz-chat-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci --workspace server --omit=dev
+    startCommand: npm start --workspace server
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MONGO_URI
+        sync: false
+      - key: CLIENT_ORIGIN
+        sync: false
+
+  - type: web
+    name: vedaz-chat-web
+    runtime: static
+    buildCommand: npm ci --workspace client && npm run build
+    staticPublishPath: client/dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_URL
+        sync: false
