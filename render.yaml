@@ -1,29 +1,28 @@
 # Render Blueprint (render.com > New > Blueprint): the API (Express + Socket.IO) and the web app, both on the free plan.
-# Render asks for the values marked `sync: false` when the Blueprint is created:
-#   MONGO_URI      a MongoDB connection string, e.g. a free MongoDB Atlas cluster (allow access from anywhere)
-#   CLIENT_ORIGIN  the web app's URL,  e.g. https://vedaz-chat-web.onrender.com
-#   VITE_API_URL   the API's URL,      e.g. https://vedaz-chat-api.onrender.com
-# Uploaded files live on the API's disk, which the free plan resets on every deploy or restart.
+# Nothing to fill in: the two services point at each other by their onrender.com addresses below.
+# Database: without MONGO_URI the API runs the seeded in-memory MongoDB of `npm run dev:memory` (demo accounts
+# asha@ / ben@ / chitra@ / dev@example.com, password123), which starts fresh whenever the free instance restarts or
+# sleeps. To keep data, add MONGO_URI (e.g. a free MongoDB Atlas cluster) to the API's environment.
+# Uploaded files live on the API's disk, which the free plan also resets on restart.
 services:
   - type: web
-    name: vedaz-chat-api
+    name: abhay-vedaz-chat-api
     runtime: node
     plan: free
-    buildCommand: npm ci --workspace server --omit=dev
-    startCommand: npm start --workspace server
+    # dev dependencies too: the in-memory MongoDB is one, and installing it downloads the database once, at build time
+    buildCommand: npm ci --workspace server --include=dev
+    startCommand: if [ -n "$MONGO_URI" ]; then npm start --workspace server; else npm run dev:memory --workspace server; fi
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
         value: production
       - key: JWT_SECRET
         generateValue: true
-      - key: MONGO_URI
-        sync: false
       - key: CLIENT_ORIGIN
-        sync: false
+        value: https://abhay-vedaz-chat-web.onrender.com
 
   - type: web
-    name: vedaz-chat-web
+    name: abhay-vedaz-chat-web
     runtime: static
     buildCommand: npm ci --workspace client && npm run build
     staticPublishPath: client/dist
@@ -33,4 +32,4 @@ services:
         destination: /index.html
     envVars:
       - key: VITE_API_URL
-        sync: false
+        value: https://abhay-vedaz-chat-api.onrender.com
